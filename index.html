@@ -737,6 +737,11 @@ function renderHome(){
   const heat = h('div',{class:'heat'}, MN.map((m,i)=>h('div',{class:'hc'},h('div',{class:'hb',style:'background:rgba(242,145,180,'+(0.08+0.85*mc[i]/mxm).toFixed(2)+')'},mc[i]?String(mc[i]):''),h('span',{},m))));
   const seasons = [['Winter',mc[11]+mc[0]+mc[1]],['Spring',mc[2]+mc[3]+mc[4]],['Summer',mc[5]+mc[6]+mc[7]],['Fall',mc[8]+mc[9]+mc[10]]];
   grid.append(card(5,'When they landed','', heat, h('div',{style:'margin-top:10px'},cbars(seasons.map(s=>[s[0],s[1],'#f291b4'])))));
+  const yc = new Map(); F.forEach(p=>{if(p.years!=null)yc.set(p.years,(yc.get(p.years)||0)+1)});
+  const yvals = [...yc.keys()].sort((a,b)=>a-b);
+  const ymx = Math.max(1,...yc.values());
+  const yheat = h('div',{class:'heat',style:'grid-template-columns:repeat('+Math.max(1,yvals.length)+',1fr)'}, yvals.map(v=>h('div',{class:'hc'},h('div',{class:'hb',style:'background:rgba(165,149,243,'+(0.08+0.85*yc.get(v)/ymx).toFixed(2)+')'},yc.get(v)||''),h('span',{style:v===0?'color:var(--fg);font-weight:700':''},(v>0?'+':'')+v))));
+  grid.append(card(12,'Years','', yheat));
   const cnt = k=>{const m=new Map();F.forEach(p=>{if(p[k]!=null)m.set(p[k],(m.get(p[k])||0)+1)});return m};
   const cm = cnt('my'), ct = cnt('their');
   const mxd = Math.max(1,...[...cm.values()],...[...ct.values()]);

@@ -568,9 +568,24 @@ button.copied{border-color:rgba(58,214,181,.6)!important;color:var(--l1)!importa
 .bio{line-height:1.65;font-size:14.5px;color:var(--fg)}
 .heat{display:grid;grid-template-columns:repeat(12,1fr);gap:6px}
 .heat .hc{text-align:center}
-.heat .hb{height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 15px var(--mono);color:#fff;border:1px solid var(--edge)}
+.heat .hb{height:32px;font-size:13px;border-radius:10px;display:flex;align-items:center;justify-content:center;font:700 15px var(--mono);color:#fff;border:1px solid var(--edge)}
 .heat .hc span{font:600 10px var(--mono);color:var(--faint);text-transform:uppercase;letter-spacing:.05em}
 @media (max-width:700px){.heat{grid-template-columns:repeat(6,1fr)}}
+.bars.compact{gap:5px;font-size:11.5px}
+.bars.compact .bar{grid-template-columns:88px 1fr 22px;gap:8px}
+.bars.compact .track{height:6px}
+.card.compact{padding:14px 16px}
+.card.compact h3{font-size:13px;margin-bottom:9px}
+.minlist.compact .minrow{padding:4px 6px}
+.delta{display:grid;gap:5px;font:600 11.5px var(--mono)}
+.drow{display:grid;grid-template-columns:1fr 24px 1fr;align-items:center;gap:8px}
+.drow.dhead{font-size:10px;letter-spacing:.06em}
+.dleft{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.dright{display:flex;align-items:center;gap:6px}
+.dbar{height:10px;border-radius:5px}
+.dn{color:var(--muted);min-width:14px}
+.dleft .dn{text-align:right}
+.dlab{text-align:center;color:var(--fg);font-weight:700}
 </style>
 </head>
 <body>
@@ -678,41 +693,47 @@ function renderHome(){
   const tot = PEOPLE.length;
   const ongoing = PEOPLE.filter(p=>p.disp==='Ongoing'||p.disp==='Mutual').length;
   const newest = [...PEOPLE].sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  const at10 = PEOPLE.filter(p=>p.inum===10).length;
   const kpi = (label,val,sub,color)=>h('div',{class:'glass kpi'},h('span',{class:'tag',style:color?'color:'+color:''},label),h('b',{},val),h('small',{},sub));
-  const card = (span,title,sub,...kids)=>h('section',{class:'glass card',style:'grid-column:span '+span},h('h3',{},title),sub?h('div',{class:'sub'},sub):null,...kids);
-  const topI = [...PEOPLE].sort((a,b)=>(b.inum??-1)-(a.inum??-1))[0];
+  const card = (span,title,cls,...kids)=>h('section',{class:'glass card '+(cls||''),style:'grid-column:span '+span},h('h3',{},title),...kids);
+  const cbars = rows => { const el = bars(rows); el.classList.add('compact'); return el; };
   wrap.append(h('div',{class:'kpis'},
-    h('div',{class:'glass kpi hero'},h('span',{class:'tag',style:'color:var(--l4)'},'Top I# — the one that matters'),h('b',{},topI?(topI.inum??'—'):'—'),h('small',{},topI?topI.name:'')),
-    kpi('On the list', tot, 'from Notion · '+fmt(SYNCED)),
+    h('div',{class:'glass kpi hero'},h('span',{class:'tag',style:'color:var(--l4)'},'At I# 10'),h('b',{style:'color:var(--l4)'},at10),h('small',{},'of '+tot+' people')),
+    kpi('On the list', tot, 'Notion · '+fmt(SYNCED)),
     kpi('Ongoing now', ongoing, 'Ongoing or Mutual', '#34c77b'),
     kpi('Most recent', newest?newest.name.split(' ')[0]:'—', newest?fmt(newest.date):'')));
   const grid = h('div',{class:'dashgrid'});
-  const byI = [...PEOPLE].sort((a,b)=>(b.inum??-1)-(a.inum??-1)).slice(0,5);
-  grid.append(card(12,'Top by I#','Ranked on the number we care about most.', h('div',{class:'minlist'}, byI.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,26),h('span',{class:'trunc'},p.name),h('span',{class:'mr',style:'color:var(--l4);font-weight:700'},'I# '+(p.inum??'—')))))));
   const freq = (key,color)=>{const m=new Map();PEOPLE.forEach(p=>{const v=p[key];if(v!=null)m.set(v,(m.get(v)||0)+1)});return [...m.entries()].sort((a,b)=>b[0]-a[0]).map(([v,n])=>[String(v),n,color])};
-  grid.append(card(7,'I# — frequency','How many sit at each I#.', bars(freq('inum','#f291b4'))));
-  grid.append(card(5,'Their level — frequency','How many sit at each of their levels.', bars(freq('their','#6db8ee'))));
-  grid.append(card(5,'My level — frequency','How many sit at each of my levels.', bars(freq('my','#3ad6b5'))));
-  grid.append(card(7,'Disposition','Where each one stands right now.', bars(cntBy(p=>p.disp).map(r=>[r[0],r[1],dispColor(r[0])]))));
-  grid.append(card(5,'Source','How each one came onto the list.', bars(cntBy(p=>p.source),'#3ad6b5')));
+  grid.append(card(7,'I#','', cbars(freq('inum','#f291b4'))));
   const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const mc = Array(12).fill(0); PEOPLE.forEach(p=>{if(p.date)mc[Number(p.date.slice(5,7))-1]++});
   const mxm = Math.max(1,...mc);
   const heat = h('div',{class:'heat'}, MN.map((m,i)=>h('div',{class:'hc'},h('div',{class:'hb',style:'background:rgba(242,145,180,'+(0.08+0.85*mc[i]/mxm).toFixed(2)+')'},mc[i]?String(mc[i]):''),h('span',{},m))));
   const seasons = [['Winter',mc[11]+mc[0]+mc[1]],['Spring',mc[2]+mc[3]+mc[4]],['Summer',mc[5]+mc[6]+mc[7]],['Fall',mc[8]+mc[9]+mc[10]]];
-  grid.append(card(12,'When they landed','By month of the year, all years combined — and by season.', heat, h('div',{style:'margin-top:14px'},bars(seasons.map(s=>[s[0],s[1],'#f291b4'])))));
+  grid.append(card(5,'When they landed','', heat, h('div',{style:'margin-top:10px'},cbars(seasons.map(s=>[s[0],s[1],'#f291b4'])))));
+  const cnt = k=>{const m=new Map();PEOPLE.forEach(p=>{if(p[k]!=null)m.set(p[k],(m.get(p[k])||0)+1)});return m};
+  const cm = cnt('my'), ct = cnt('their');
+  const mxd = Math.max(1,...[...cm.values()],...[...ct.values()]);
+  const drows = [h('div',{class:'drow dhead'},h('span',{style:'text-align:right;color:#3ad6b5'},'MY'),h('span',{}),h('span',{style:'color:#6db8ee'},'THEIR'))];
+  for(let v=10;v>=1;v--){ const a = cm.get(v)||0, b = ct.get(v)||0;
+    drows.push(h('div',{class:'drow'},
+      h('div',{class:'dleft'},h('span',{class:'dn'},a||''),h('div',{class:'dbar',style:'width:'+(a/mxd*100)+'%;background:#3ad6b5'})),
+      h('span',{class:'dlab'},v),
+      h('div',{class:'dright'},h('div',{class:'dbar',style:'width:'+(b/mxd*100)+'%;background:#6db8ee'}),h('span',{class:'dn'},b||''))));
+  }
+  grid.append(card(7,'My level vs their level','', h('div',{class:'delta'},drows)));
+  grid.append(card(5,'Disposition','compact', cbars(cntBy(p=>p.disp).map(r=>[r[0],r[1],dispColor(r[0])]))));
+  grid.append(card(4,'Source','compact', cbars(cntBy(p=>p.source),'#3ad6b5')));
   const withD = PEOPLE.filter(p=>p.dist!=null);
-  const bands = [['Home turf — under 15 mi',0,15],['Near — 15 to 40 mi',15,40],['A drive — 40 to 100 mi',40,100],['Far — 100 to 160 mi',100,160],['Furthest — 160+ mi',160,1e9]];
+  const bands = [['Under 15 mi',0,15],['15–40 mi',15,40],['40–100 mi',40,100],['100–160 mi',100,160],['160+ mi',160,1e9]];
   const bandRows = bands.map(([l,a,b])=>[l,withD.filter(p=>p.dist>=a&&p.dist<b).length,'#6db8ee']).filter(r=>r[1]>0);
-  grid.append(card(7,'Distance from Potsdam','Straight-line miles from the place on each record. '+withD.length+' of '+tot+' have a place we can measure.', bars(bandRows)));
+  grid.append(card(4,'Distance from Potsdam','compact', cbars(bandRows)));
   const furthest = [...withD].sort((a,b)=>b.dist-a.dist).slice(0,5);
-  grid.append(card(5,'Furthest from Potsdam','', h('div',{class:'minlist'}, furthest.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,26),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},(p.town||'')+' · '+p.dist+' mi'))))));
-  grid.append(card(6,'By town','Where the places cluster.', bars(cntBy(p=>p.town).slice(0,8),'#a595f3')));
-  grid.append(card(6,'By year','The year on each record\u2019s date.', bars(cntBy(p=>p.date?p.date.slice(0,4):'').map(r=>[r[0],r[1],'#ff8a63']))));
+  grid.append(card(4,'Furthest','compact', h('div',{class:'minlist compact'}, furthest.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,22),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},p.dist+' mi'))))));
+  grid.append(card(4,'By town','compact', cbars(cntBy(p=>p.town).slice(0,7),'#a595f3')));
+  grid.append(card(4,'By year','compact', cbars(cntBy(p=>p.date?p.date.slice(0,4):''),'#ff8a63')));
   const recent = [...PEOPLE].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
-  grid.append(card(6,'Most recent','', h('div',{class:'minlist'}, recent.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,26),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},rel(p.date)))))));
-  const combined = [...PEOPLE].sort((a,b)=>((b.my??0)+(b.their??0))-((a.my??0)+(a.their??0))).slice(0,5);
-  grid.append(card(6,'Highest combined levels','My level + their level.', h('div',{class:'minlist'}, combined.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,26),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},(p.my??'—')+' + '+(p.their??'—')))))));
+  grid.append(card(4,'Most recent','compact', h('div',{class:'minlist compact'}, recent.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,22),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},rel(p.date)))))));
   wrap.append(grid);
   viewEl.append(wrap);
 }

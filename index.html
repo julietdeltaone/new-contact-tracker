@@ -586,6 +586,13 @@ button.copied{border-color:rgba(58,214,181,.6)!important;color:var(--l1)!importa
 .dn{color:var(--muted);min-width:14px}
 .dleft .dn{text-align:right}
 .dlab{text-align:center;color:var(--fg);font-weight:700}
+.ifbar{display:flex;align-items:center;gap:6px;padding:10px 14px;border-radius:16px;margin-bottom:14px;flex-wrap:wrap}
+.ifchip{width:34px;height:34px;border-radius:10px;border:1px solid var(--edge);background:none;color:var(--muted);font:700 13px var(--mono);cursor:pointer}
+.ifchip.on{background:rgba(242,145,180,.18);border-color:var(--l4);color:var(--l4)}
+.ifbtn{padding:7px 12px;border-radius:999px;border:1px solid var(--edge);background:none;color:var(--muted);font:600 12px var(--sans,inherit);cursor:pointer}
+.ifbtn:hover{color:var(--fg)}
+.rtable th{cursor:pointer;user-select:none;white-space:nowrap}
+.rtable th:hover{color:var(--fg)}
 </style>
 </head>
 <body>
@@ -599,7 +606,9 @@ const DISP_COLORS = {'Ongoing':'#34c77b','Mutual':'#a06ee8','Fizzled':'#e3b341',
 const LCOL = ['#3ad6b5','#6db8ee','#a595f3','#f291b4','#ff8a63'];
 let section = 'home';
 let viewMode = (()=>{try{const v=localStorage.getItem('upl-view-v1');return v==='table'?'table':'wide'}catch(e){return 'wide'}})();
-let sortKey = (()=>{try{return localStorage.getItem('upl-sort-v1')||'recent'}catch(e){return 'recent'}})();
+let sortState = (()=>{try{const v=JSON.parse(localStorage.getItem('upl-sort-v1')||'null');if(v&&v.k)return v}catch(e){} return {k:'date',d:'desc'}})();
+let sortKey = sortState.k, sortDir = sortState.d;
+let iSel = (()=>{try{const v=JSON.parse(localStorage.getItem('upl-ifilter-v1')||'null');if(Array.isArray(v))return v}catch(e){} return [1,2,3,4,5,6,7,8,9,10]})();
 let railQ = '', dispFilter = '', selId = PEOPLE.length ? PEOPLE[0].name : null, phonePane = 'people';
 let viewEl, listEl, railEl, centerEl;
 
@@ -636,7 +645,10 @@ function shortPlace(pl){
 }
 function setViewMode(m){viewMode=m;try{localStorage.setItem('upl-view-v1',m)}catch(e){}renderAll()}
 function vmSwitch(){return h('div',{class:'vm-switch'},[['wide','Wide'],['table','Table']].map(([k,l])=>h('button',{class:viewMode===k?'on':'',onclick:()=>setViewMode(k)},l)))}
-function setSort(k){sortKey=k;try{localStorage.setItem('upl-sort-v1',k)}catch(e){}renderRail()}
+function saveSort(){try{localStorage.setItem('upl-sort-v1',JSON.stringify({k:sortKey,d:sortDir}))}catch(e){}}
+function setSortPreset(v){const m={recent:['date','desc'],az:['name','asc'],my:['my','desc'],their:['their','desc'],inum:['inum','desc'],months:['months','desc']}[v]||['date','desc'];sortKey=m[0];sortDir=m[1];saveSort();renderRail();renderCenter()}
+function thSort(k){if(sortKey===k){sortDir=sortDir==='asc'?'desc':'asc'}else{sortKey=k;sortDir=['name','disp','source','place'].includes(k)?'asc':'desc'}saveSort();renderRail();renderCenter()}
+function presetName(){if(sortKey==='date'&&sortDir==='desc')return 'recent';if(sortKey==='name'&&sortDir==='asc')return 'az';if(sortKey==='my'&&sortDir==='desc')return 'my';if(sortKey==='their'&&sortDir==='desc')return 'their';if(sortKey==='inum'&&sortDir==='desc')return 'inum';if(sortKey==='months'&&sortDir==='desc')return 'months';return ''}
 function goSection(k){section=k;renderAll()}
 function selectPerson(name){selId=name;if(section!=='people'){section='people';renderAll();return}renderRail();renderCenter();showPane('person')}
 
@@ -646,15 +658,20 @@ function sortedList(){
     if(!railQ) return true;
     return (p.name+' '+p.disp+' '+p.source+' '+p.place).toLowerCase().includes(railQ.toLowerCase());
   });
-  const by = {
-    recent:(a,b)=>(b.date||'').localeCompare(a.date||''),
-    az:(a,b)=>a.name.localeCompare(b.name),
-    my:(a,b)=>(b.my??-1)-(a.my??-1),
-    their:(a,b)=>(b.their??-1)-(a.their??-1),
-    inum:(a,b)=>(b.inum??-1)-(a.inum??-1),
-    months:(a,b)=>(b.months??-1)-(a.months??-1)
+  const CMP = {
+    name:(a,b)=>a.name.localeCompare(b.name),
+    inum:(a,b)=>(a.inum??-Infinity)-(b.inum??-Infinity),
+    disp:(a,b)=>(a.disp||'').localeCompare(b.disp||''),
+    source:(a,b)=>(a.source||'').localeCompare(b.source||''),
+    date:(a,b)=>(a.date||'').localeCompare(b.date||''),
+    months:(a,b)=>(a.months??-Infinity)-(b.months??-Infinity),
+    years:(a,b)=>(a.years??-Infinity)-(b.years??-Infinity),
+    my:(a,b)=>(a.my??-Infinity)-(b.my??-Infinity),
+    their:(a,b)=>(a.their??-Infinity)-(b.their??-Infinity),
+    oneoff:(a,b)=>(a.oneOff?1:0)-(b.oneOff?1:0),
+    place:(a,b)=>shortPlace(a.place).localeCompare(shortPlace(b.place))
   };
-  return list.sort(by[sortKey]||by.recent);
+  return list.sort((a,b)=>{const c=(CMP[sortKey]||CMP.date)(a,b);return sortDir==='asc'?c:-c});
 }
 
 function renderShell(){
@@ -690,28 +707,37 @@ function cntBy(fn){const m=new Map();PEOPLE.forEach(p=>{const v=fn(p);if(v)m.set
 
 function renderHome(){
   const wrap = h('div',{class:'scroll swap-in'});
-  const tot = PEOPLE.length;
-  const ongoing = PEOPLE.filter(p=>p.disp==='Ongoing'||p.disp==='Mutual').length;
-  const newest = [...PEOPLE].sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
-  const at10 = PEOPLE.filter(p=>p.inum===10).length;
+  const F = PEOPLE.filter(p=>iSel.includes(p.inum));
+  const tot = F.length;
+  const ongoing = F.filter(p=>p.disp==='Ongoing'||p.disp==='Mutual').length;
+  const newest = [...F].sort((a,b)=>(b.date||'').localeCompare(a.date||''))[0];
+  const at10 = F.filter(p=>p.inum===10).length;
   const kpi = (label,val,sub,color)=>h('div',{class:'glass kpi'},h('span',{class:'tag',style:color?'color:'+color:''},label),h('b',{},val),h('small',{},sub));
   const card = (span,title,cls,...kids)=>h('section',{class:'glass card '+(cls||''),style:'grid-column:span '+span},h('h3',{},title),...kids);
   const cbars = rows => { const el = bars(rows); el.classList.add('compact'); return el; };
+  const fcnt = fn=>{const m=new Map();F.forEach(p=>{const v=fn(p);if(v)m.set(v,(m.get(v)||0)+1)});return [...m.entries()].sort((a,b)=>b[1]-a[1])};
+  const saveI = ()=>{try{localStorage.setItem('upl-ifilter-v1',JSON.stringify(iSel))}catch(e){}};
+  wrap.append(h('div',{class:'glass ifbar'},
+    h('span',{class:'tag',style:'color:var(--l4)'},'I#'),
+    [1,2,3,4,5,6,7,8,9,10].map(v=>h('button',{class:'ifchip'+(iSel.includes(v)?' on':''),onclick:()=>{const s=new Set(iSel);if(s.has(v))s.delete(v);else s.add(v);iSel=[...s].sort((a,b)=>a-b);saveI();renderAll()}},v)),
+    h('span',{style:'margin-left:auto'}),
+    h('button',{class:'ifbtn',onclick:()=>{iSel=[1,2,3,4,5,6,7,8,9,10];saveI();renderAll()}},'Select all'),
+    h('button',{class:'ifbtn',onclick:()=>{iSel=[];saveI();renderAll()}},'Deselect all')));
   wrap.append(h('div',{class:'kpis'},
     h('div',{class:'glass kpi hero'},h('span',{class:'tag',style:'color:var(--l4)'},'At I# 10'),h('b',{style:'color:var(--l4)'},at10),h('small',{},'of '+tot+' people')),
     kpi('On the list', tot, 'Notion · '+fmt(SYNCED)),
     kpi('Ongoing now', ongoing, 'Ongoing or Mutual', '#34c77b'),
     kpi('Most recent', newest?newest.name.split(' ')[0]:'—', newest?fmt(newest.date):'')));
   const grid = h('div',{class:'dashgrid'});
-  const freq = (key,color)=>{const m=new Map();PEOPLE.forEach(p=>{const v=p[key];if(v!=null)m.set(v,(m.get(v)||0)+1)});return [...m.entries()].sort((a,b)=>b[0]-a[0]).map(([v,n])=>[String(v),n,color])};
+  const freq = (key,color)=>{const m=new Map();F.forEach(p=>{const v=p[key];if(v!=null)m.set(v,(m.get(v)||0)+1)});return [...m.entries()].sort((a,b)=>b[0]-a[0]).map(([v,n])=>[String(v),n,color])};
   grid.append(card(7,'I#','', cbars(freq('inum','#f291b4'))));
   const MN = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-  const mc = Array(12).fill(0); PEOPLE.forEach(p=>{if(p.date)mc[Number(p.date.slice(5,7))-1]++});
+  const mc = Array(12).fill(0); F.forEach(p=>{if(p.date)mc[Number(p.date.slice(5,7))-1]++});
   const mxm = Math.max(1,...mc);
   const heat = h('div',{class:'heat'}, MN.map((m,i)=>h('div',{class:'hc'},h('div',{class:'hb',style:'background:rgba(242,145,180,'+(0.08+0.85*mc[i]/mxm).toFixed(2)+')'},mc[i]?String(mc[i]):''),h('span',{},m))));
   const seasons = [['Winter',mc[11]+mc[0]+mc[1]],['Spring',mc[2]+mc[3]+mc[4]],['Summer',mc[5]+mc[6]+mc[7]],['Fall',mc[8]+mc[9]+mc[10]]];
   grid.append(card(5,'When they landed','', heat, h('div',{style:'margin-top:10px'},cbars(seasons.map(s=>[s[0],s[1],'#f291b4'])))));
-  const cnt = k=>{const m=new Map();PEOPLE.forEach(p=>{if(p[k]!=null)m.set(p[k],(m.get(p[k])||0)+1)});return m};
+  const cnt = k=>{const m=new Map();F.forEach(p=>{if(p[k]!=null)m.set(p[k],(m.get(p[k])||0)+1)});return m};
   const cm = cnt('my'), ct = cnt('their');
   const mxd = Math.max(1,...[...cm.values()],...[...ct.values()]);
   const drows = [h('div',{class:'drow dhead'},h('span',{style:'text-align:right;color:#3ad6b5'},'MY'),h('span',{}),h('span',{style:'color:#6db8ee'},'THEIR'))];
@@ -722,17 +748,17 @@ function renderHome(){
       h('div',{class:'dright'},h('div',{class:'dbar',style:'width:'+(b/mxd*100)+'%;background:#6db8ee'}),h('span',{class:'dn'},b||''))));
   }
   grid.append(card(7,'My level vs their level','', h('div',{class:'delta'},drows)));
-  grid.append(card(5,'Disposition','compact', cbars(cntBy(p=>p.disp).map(r=>[r[0],r[1],dispColor(r[0])]))));
-  grid.append(card(4,'Source','compact', cbars(cntBy(p=>p.source),'#3ad6b5')));
-  const withD = PEOPLE.filter(p=>p.dist!=null);
+  grid.append(card(5,'Disposition','compact', cbars(fcnt(p=>p.disp).map(r=>[r[0],r[1],dispColor(r[0])]))));
+  grid.append(card(4,'Source','compact', cbars(fcnt(p=>p.source),'#3ad6b5')));
+  const withD = F.filter(p=>p.dist!=null);
   const bands = [['Under 15 mi',0,15],['15–40 mi',15,40],['40–100 mi',40,100],['100–160 mi',100,160],['160+ mi',160,1e9]];
   const bandRows = bands.map(([l,a,b])=>[l,withD.filter(p=>p.dist>=a&&p.dist<b).length,'#6db8ee']).filter(r=>r[1]>0);
   grid.append(card(4,'Distance from Potsdam','compact', cbars(bandRows)));
   const furthest = [...withD].sort((a,b)=>b.dist-a.dist).slice(0,5);
   grid.append(card(4,'Furthest','compact', h('div',{class:'minlist compact'}, furthest.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,22),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},p.dist+' mi'))))));
-  grid.append(card(4,'By town','compact', cbars(cntBy(p=>p.town).slice(0,7),'#a595f3')));
-  grid.append(card(4,'By year','compact', cbars(cntBy(p=>p.date?p.date.slice(0,4):''),'#ff8a63')));
-  const recent = [...PEOPLE].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
+  grid.append(card(4,'By town','compact', cbars(fcnt(p=>p.town).slice(0,7),'#a595f3')));
+  grid.append(card(4,'By year','compact', cbars(fcnt(p=>p.date?p.date.slice(0,4):''),'#ff8a63')));
+  const recent = [...F].sort((a,b)=>(b.date||'').localeCompare(a.date||'')).slice(0,5);
   grid.append(card(4,'Most recent','compact', h('div',{class:'minlist compact'}, recent.map(p=>h('button',{class:'minrow',onclick:()=>selectPerson(p.name)},avatar(p.name,22),h('span',{class:'trunc'},p.name),h('span',{class:'mr'},rel(p.date)))))));
   wrap.append(grid);
   viewEl.append(wrap);
@@ -746,6 +772,7 @@ function showPane(k){
 }
 
 function renderPeople(){
+  viewEl.textContent='';
   const ws = h('div',{class:'ws swap-in vm-'+viewMode});
   const tabs = h('div',{class:'panetabs'},[['people','Roster'],['person','Person']].map(([k,l])=>h('button',{class:'tab'+(phonePane===k?' on':''),onclick:()=>showPane(k)},l)));
   const chips = h('div',{class:'fchips'},
@@ -756,8 +783,8 @@ function renderPeople(){
       h('div',{class:'rrow'},h('span',{class:'tag',style:'align-self:center;white-space:nowrap'},PEOPLE.length+' on the list'),h('span',{style:'margin-left:auto'}),vmSwitch()),
       h('div',{class:'rrow'},
         h('input',{class:'in',id:'railFilter',placeholder:'Search the list',value:railQ,'aria-label':'Search the list',oninput:e=>{railQ=e.target.value;renderRail()}}),
-        (()=>{const s2=h('select',{class:'sel2','aria-label':'Sort',onchange:e=>setSort(e.target.value)},
-          [['recent','Recent'],['az','A–Z'],['my','My level'],['their','Their level'],['inum','Interest'],['months','Longest']].map(([v,l])=>h('option',{value:v,selected:sortKey===v},l)));return s2})())),
+        (()=>{const s2=h('select',{class:'sel2','aria-label':'Sort',onchange:e=>setSortPreset(e.target.value)},
+          [['recent','Recent'],['az','A–Z'],['my','My level'],['their','Their level'],['inum','Interest'],['months','Longest']].map(([v,l])=>h('option',{value:v,selected:presetName()===v},l)));return s2})())),
     chips,
     h('div',{class:'raillist',id:'raillist'})));
   listEl = railEl.querySelector('#raillist');
@@ -842,7 +869,8 @@ function renderTable(){
     h('span',{class:'tag'},PEOPLE.length+' people'),
     h('span',{style:'margin-left:auto'}), vmSwitch()));
   const tbl = h('table',{class:'rtable'});
-  tbl.append(h('thead',{},h('tr',{},['Name','I#','Disposition','Source','Date','Months','Years','My','Their','One-off','Place'].map(l=>h('th',{},l)))));
+  const COLS = [['Name','name'],['I#','inum'],['Disposition','disp'],['Source','source'],['Date','date'],['Months','months'],['Years','years'],['My','my'],['Their','their'],['One-off','oneoff'],['Place','place']];
+  tbl.append(h('thead',{},h('tr',{},COLS.map(([l,k])=>h('th',{onclick:()=>thSort(k)},l+(sortKey===k?(sortDir==='asc'?' ↑':' ↓'):''))))));
   const tb = h('tbody',{});
   sortedList().forEach(p=>{
     tb.append(h('tr',{onclick:()=>{selId=p.name;setViewMode('wide')}},
